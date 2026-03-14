@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "A comprehensive toolkit for AI-powered development using DeepSeek models"
 readme = "README.md"
 license = {text = "MIT"}
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 dependencies = [
     "httpx>=0.27.0",
     "pyyaml>=6.0",
@@ -27,30 +27,36 @@ dev = [
 web = [
     "streamlit>=1.30",
 ]
+build = [
+    "pyinstaller>=6.0",
+]
 all = [
-    "deepseek-coding-assistant[dev,web]",
+    "deepseek-coding-assistant[dev,web,build]",
 ]
 
 [project.scripts]
 deepseek = "src.cli_tools.main:main"
+
+[project.gui-scripts]
+deepseek-gui = "src.gui.app:main"
 
 [tool.setuptools.packages.find]
 include = ["src*"]
 
 [tool.black]
 line-length = 120
-target-version = ["py311"]
+target-version = ["py310"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.10"
 strict = true
 warn_return_any = true
 warn_unused_configs = true
