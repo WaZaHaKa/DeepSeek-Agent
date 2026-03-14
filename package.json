@@ -1,0 +1,13 @@
+{
+  "name": "deepseek-coding-assistant",
+  "version": "1.0.0",
+  "description": "JavaScript examples for DeepSeek API integration",
+  "private": true,
+  "scripts": {
+    "example:js": "node examples/api-integration/javascript_example.js",
+    "lint:md": "markdownlint docs/ README.md"
+  },
+  "devDependencies": {
+    "markdownlint-cli": "^0.42.0"
+  }
+}
