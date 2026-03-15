@@ -5,10 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
 from src.api_client.models import ChatMessage
-from src.utils.config import DeepSeekConfig, load_config
+from src.utils.config import DeepSeekConfig, load_config, update_config_value
 from src.utils.formatting import extract_code_blocks, format_code, highlight_code, truncate
 from src.utils.tokens import check_token_limit, count_messages_tokens, estimate_tokens
 
@@ -18,7 +16,7 @@ class TestTokenEstimation:
         assert estimate_tokens("hello world") >= 1
 
     def test_estimate_tokens_empty(self) -> None:
-        assert estimate_tokens("") == 1  # minimum 1
+        assert estimate_tokens("") == 1
 
     def test_count_messages_tokens(self) -> None:
         messages = [
@@ -74,6 +72,7 @@ class TestConfig:
             config = load_config(tmp_path / "nonexistent.yaml")
             assert config.model == "deepseek-chat"
             assert config.temperature == 0.7
+            assert config.agent.approval_mode == "balanced"
 
     def test_env_override(self, tmp_path: Path) -> None:
         with patch.dict("os.environ", {"DEEPSEEK_MODEL": "deepseek-coder"}, clear=True):
@@ -82,8 +81,14 @@ class TestConfig:
 
     def test_file_config(self, tmp_path: Path) -> None:
         config_file = tmp_path / "config.yaml"
-        config_file.write_text("model: deepseek-reasoner\ntemperature: 0.3\n")
+        config_file.write_text("model: deepseek-reasoner\ntemperature: 0.3\nagent:\n  approval_mode: ask\n")
         with patch.dict("os.environ", {}, clear=True):
             config = load_config(config_file)
             assert config.model == "deepseek-reasoner"
             assert config.temperature == 0.3
+            assert config.agent.approval_mode == "ask"
+
+    def test_update_config_value_nested(self) -> None:
+        config = DeepSeekConfig()
+        update_config_value(config, "agent.enabled_tools", "read_file,search_text")
+        assert config.agent.enabled_tools == ["read_file", "search_text"]

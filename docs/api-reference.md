@@ -1,123 +1,155 @@
 # API Reference
 
-## DeepSeekClient
+## Agent Runtime
 
-Synchronous client for the DeepSeek API.
+### `AgentSession`
 
-### Constructor
-
-```python
-DeepSeekClient(
-    api_key: str | None = None,      # Falls back to DEEPSEEK_API_KEY env var
-    base_url: str | None = None,      # Default: https://api.deepseek.com
-    timeout: float = 120.0,           # Request timeout in seconds
-    max_retries: int = 3,             # Max retries on rate limit / connection errors
-)
-```
-
-### Methods
-
-#### `chat(prompt, *, system=None, model="deepseek-chat", temperature=0.7, max_tokens=4096)`
-
-High-level single-turn completion. Returns `ChatCompletionResponse`.
+Shared runtime for CLI, desktop GUI, and web workflows.
 
 ```python
-response = client.chat("Explain Python generators.")
-print(response.content)
-print(response.usage.total_tokens)
+from pathlib import Path
+
+from src.agent.runtime import AgentSession, SessionOptions
+from src.api_client.client import DeepSeekClient
+from src.utils.config import load_config
+
+config = load_config()
+with DeepSeekClient(api_key=config.api_key, base_url=config.api_base) as client:
+    session = AgentSession(
+        client=client,
+        config=config,
+        options=SessionOptions(profile="agent", cwd=Path("."), approval_mode="balanced"),
+    )
+    result = session.start("Inspect the repo and plan the next refactor")
+    if result.status == "awaiting_approval":
+        result = session.resume(True)
 ```
 
-#### `chat_stream(prompt, *, system=None, model="deepseek-chat", temperature=0.7, max_tokens=4096)`
+### `start(prompt)` / `resume(approved)` / `run(prompt)`
 
-Streaming version. Yields `StreamChoice` objects.
+- `start(prompt)`: begins a turn and returns a `SessionResult`
+- `resume(approved)`: continues a paused turn after an approval decision
+- `run(prompt)`: synchronous convenience wrapper that auto-drives approval callbacks for CLI and desktop flows
 
-```python
-for chunk in client.chat_stream("Write a merge sort."):
-    if chunk.delta_content:
-        print(chunk.delta_content, end="")
-```
-
-#### `create_chat_completion(request: ChatCompletionRequest)`
-
-Full-control completion request. Returns `ChatCompletionResponse`.
-
-#### `create_chat_completion_stream(request: ChatCompletionRequest)`
-
-Full-control streaming request. Yields `StreamChoice`.
-
----
-
-## AsyncDeepSeekClient
-
-Async version with identical API (methods are `async`).
-
-```python
-async with AsyncDeepSeekClient() as client:
-    response = await client.chat("Hello")
-```
-
----
-
-## Models
-
-### ChatMessage
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `role` | `"system" \| "user" \| "assistant" \| "tool"` | Message role |
-| `content` | `str` | Message content |
-| `name` | `str \| None` | Optional name |
-| `tool_call_id` | `str \| None` | For tool responses |
-| `tool_calls` | `list[dict] \| None` | Tool calls from assistant |
-
-### ChatCompletionRequest
+### `SessionOptions`
 
 | Field | Type | Default |
 |-------|------|---------|
-| `messages` | `list[ChatMessage]` | required |
-| `model` | `str` | `"deepseek-chat"` |
-| `temperature` | `float` | `0.7` |
-| `max_tokens` | `int` | `4096` |
-| `stream` | `bool` | `False` |
-| `tools` | `list[FunctionDefinition] \| None` | `None` |
+| `profile` | `str` | `"agent"` |
+| `plan_mode` | `bool` | `False` |
+| `cwd` | `Path | None` | `None` |
+| `approval_mode` | `"balanced" | "ask" | "autonomous"` | `"balanced"` |
+| `max_steps` | `int` | `8` |
 
-### ChatCompletionResponse
+### `SessionResult` / `SessionCheckpoint` / `PendingApproval`
 
-| Field | Type |
-|-------|------|
-| `id` | `str` |
-| `model` | `str` |
-| `choices` | `list[Choice]` |
-| `usage` | `Usage` |
-| `content` | `str` (property — shortcut to first choice) |
+- `SessionResult`: status, emitted events, optional final text, optional pending approval, and the latest checkpoint
+- `SessionCheckpoint`: serializable session snapshot for pause/resume flows
+- `PendingApproval`: tool name, arguments, reason, and tool-call id for a paused approval step
 
----
+### `AgentEvent`
 
-## Exceptions
+Events emitted by the runtime:
 
-| Exception | Status Code | When |
-|-----------|-------------|------|
-| `DeepSeekError` | varies | Base class for all errors |
-| `AuthenticationError` | 401 | Invalid or missing API key |
-| `RateLimitError` | 429 | Too many requests |
-| `InvalidRequestError` | 400 | Malformed request |
-| `APIConnectionError` | — | Network failure |
-| `TokenLimitError` | 400 | Exceeds model token limit |
+- `status`
+- `tool_call`
+- `tool_result`
+- `approval_required`
+- `approval_decision`
+- `final`
+- `error`
 
----
+## Profiles
 
-## Available Models
+Profiles live in `src/agent/profiles.py`.
 
-| Model | Best For |
-|-------|----------|
-| `deepseek-chat` | General-purpose coding and conversation |
-| `deepseek-coder` | Code generation and completion |
-| `deepseek-reasoner` | Complex reasoning and problem solving |
+- `agent`: repo-aware coding agent with edits and shell verification
+- `plan`: inspection-only planning output wrapped in `<proposed_plan>` tags
+- `review`: findings-first code review behavior
+- `generate`: code-only generation
+- `explain`: concise explanation mode
+- `test`: test generation mode
 
----
+## Tools
 
-## Rate Limits
+Tools are registered in `src/agent/tools.py`.
 
-The client automatically retries on rate limit errors with exponential backoff. Default: 3 retries, starting at 1 second, capped at 60 seconds.
+| Tool | Purpose |
+|------|---------|
+| `list_files` | Enumerate files and folders in the workspace |
+| `read_file` | Read a file, optionally by line range |
+| `search_text` | Search for text in workspace files |
+| `run_shell` | Run local inspection or verification commands |
+| `apply_patch` | Apply search/replace edits or create files |
+| `git_inspect` | Read-only git inspection |
 
-Check DeepSeek's [pricing page](https://platform.deepseek.com/) for current rate limits and token pricing.
+## Approval Policy
+
+`ApprovalPolicy` classifies tool calls into:
+
+- auto-allowed read-only actions
+- risky actions that need confirmation
+- blocked or denied actions
+
+Balanced mode is the default. Ask mode confirms all mutating actions. Autonomous mode still confirms destructive or networked commands. Both the Streamlit example and the React web interface pause on risky actions and resume the same turn after an explicit Approve or Deny action.
+
+## Web Service
+
+The React web interface is served by the lightweight HTTP layer in `src/web/`.
+
+### `serve_react_app(host, port, repos_root=None, static_dir=None)`
+
+Starts the local HTTP server that serves the React UI and JSON APIs.
+
+### `WebAgentService`
+
+Stateless wrapper around the shared runtime for browser requests.
+
+- `connect_repository(payload)`: opens a local git repository or clones a GitHub repository into the managed repos root
+- `start_turn(payload)`: starts a new agent turn, optionally continuing from a completed checkpoint history
+- `resume_turn(payload)`: resumes a paused approval boundary from a serialized checkpoint
+
+### `RepositoryManager`
+
+Repository helper used by the browser UI.
+
+- local git repos are opened in place
+- GitHub repository URLs are cloned into `~/.deepseek/repositories/` by default
+- cloned repos are returned as workspace roots so the existing agent tool suite can inspect and edit them safely
+
+## CLI
+
+### `deepseek agent`
+
+```bash
+deepseek agent "Inspect this repo and fix the bug" --cwd .
+deepseek agent "Plan a docs cleanup" --plan --profile review
+```
+
+### `deepseek web`
+
+```bash
+deepseek web --host 127.0.0.1 --port 8000
+deepseek web --repos-root D:\repos
+```
+
+### Legacy Commands
+
+```bash
+deepseek generate "Create a FastAPI endpoint" -l python
+deepseek explain src/agent/runtime.py
+deepseek test src/utils/config.py -o tests/unit/test_config_gen.py
+deepseek review src/cli_tools/main.py
+```
+
+## Configuration
+
+`DeepSeekConfig` now includes nested `AgentSettings`.
+
+```python
+from src.utils.config import load_config
+
+config = load_config()
+print(config.agent.approval_mode)
+print(config.agent.enabled_tools)
+```

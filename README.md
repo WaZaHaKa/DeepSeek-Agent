@@ -1,186 +1,175 @@
-# DeepSeek Coding Assistant
+# DeepSeek Agent
 
-A comprehensive toolkit for AI-powered software development using [DeepSeek](https://deepseek.com) models, optimized for WSL (Windows Subsystem for Linux).
+A CLI-first coding agent built on DeepSeek models, with a shared runtime for terminal, desktop, and repository-aware web workflows.
 
-## Features
+## What It Does
 
-- **Python API Client** — Sync and async clients with retry logic, streaming, and function calling
-- **CLI Tool** — Generate code, explain files, create tests, review code, batch process prompts
-- **Web Chat UI** — Streamlit-based chat interface with code highlighting and export
-- **VS Code + Cline Integration** — Pre-configured settings for Cline extension with DeepSeek
-- **GitHub Actions** — Automated PR review, CI/CD, and documentation deployment workflows
-- **WSL-Optimized** — Setup scripts, path handling, and configuration tuned for WSL2
+- Shared agent runtime with profiles for `agent`, `review`, `generate`, `explain`, `test`, and `plan`
+- Tool-driven workspace inspection with file listing, file reads, text search, safe git inspection, shell verification, and patch-based edits
+- Approval policy for risky actions such as installs, networked commands, destructive shell usage, branch-changing git commands, and work outside the workspace root
+- Explore-first behavior for repo-aware tasks so the agent grounds itself before changing code or asking follow-up questions
+- CLI-first experience through `deepseek agent`, with GUI, a React web interface, and the Streamlit example using the same resumable event model
+- React browser workspace that can open a local git repository or clone a GitHub repository into a managed workspace before starting agent turns
+- Backward-compatible legacy commands: `generate`, `explain`, `test`, `review`, `batch`, and `config`
 
-## Quick Start (5 minutes)
+## Quick Start
 
 ### Prerequisites
 
-- WSL2 with Ubuntu (or Debian)
-- Python 3.11+
-- A [DeepSeek API key](https://platform.deepseek.com/)
+- Python 3.10+
+- A DeepSeek API key
+- `git` available on your PATH if you want the web interface to clone GitHub repositories
 
-### 1. Clone and setup
+### Install
 
 ```bash
-git clone https://github.com/your-username/deepseek-coding-assistant.git
-cd deepseek-coding-assistant
-bash scripts/setup-wsl.sh
+pip install -e ".[dev]"
 ```
 
-### 2. Configure your API key
+### Configure
 
 ```bash
-bash scripts/configure-keys.sh
-# Or manually:
 export DEEPSEEK_API_KEY="sk-your-key-here"
+deepseek config --init
 ```
 
-### 3. Start using it
+### Run The Agent
 
 ```bash
-# Activate the virtual environment
-source .venv/bin/activate
+# General coding task
+deepseek agent "Inspect this repo and fix the failing tests"
 
-# Generate code
-deepseek generate "Create a FastAPI endpoint for user registration"
+# Planning mode
+deepseek agent "Plan a refactor for the CLI" --plan --cwd .
 
-# Explain a file
-deepseek explain src/api_client/client.py
+# Legacy profiles still work
+deepseek review src/cli_tools/main.py
+deepseek explain src/agent/runtime.py
+deepseek test src/utils/config.py -o tests/unit/test_config_gen.py
+```
 
-# Generate tests
-deepseek test src/utils/tokens.py -o tests/unit/test_tokens_gen.py
+### React Web Interface
 
-# Review code
-deepseek review src/api_client/client.py
+```bash
+# Launch the local React UI and API server
+deepseek web --host 127.0.0.1 --port 8000
+```
 
-# Launch the web chat
+Then open `http://127.0.0.1:8000`, connect either:
+
+- a local git repository path such as `D:\code\my-repo`
+- a GitHub repository URL such as `https://github.com/owner/repo`
+
+The web app will clone GitHub repositories into `~/.deepseek/repositories/` by default, set that clone as the workspace root, and use the same resumable approval flow as the CLI.
+
+### Other Interfaces
+
+The Streamlit example is still available for lightweight testing, and the desktop GUI continues to use the shared runtime.
+
+```bash
+# Desktop GUI
+deepseek-gui
+
+# Legacy Streamlit example
 streamlit run examples/web-chat/app.py
 ```
 
-## Project Structure
+## Shared Agent Runtime
 
-```
-deepseek-coding-assistant/
-├── .github/workflows/     # CI, PR review, docs deployment
-├── examples/
-│   ├── web-chat/          # Streamlit chat interface
-│   ├── vscode-cline/      # VS Code + Cline configuration
-│   ├── api-integration/   # Python and JavaScript API examples
-│   └── github-actions/    # Workflow templates
-├── src/
-│   ├── api_client/        # Sync + async DeepSeek API client
-│   ├── utils/             # Token counting, config, formatting
-│   └── cli_tools/         # Command-line interface
-├── scripts/               # WSL setup, dependency install, key config
-├── docs/                  # Guides and API reference
-└── tests/                 # Unit and integration tests
-```
+The shared runtime lives under `src/agent/` and introduces:
 
-## Integration Methods
+- `AgentSession` for tool-driven turns with `start()`, `resume()`, and synchronous `run()` helpers
+- `TaskProfile` for behavior shaping
+- `ToolRegistry` for local repo tools
+- `ApprovalPolicy` for balanced autonomy and resumable approval boundaries
+- `SessionOptions` for mode, profile, workspace root, and approval settings
 
-### 1. Direct API (Python)
+### Profiles
 
-```python
-from src.api_client import DeepSeekClient
+- `agent`: full coding agent with edits, shell verification, and progress updates
+- `plan`: inspection-only planning mode that returns `<proposed_plan>` output
+- `review`: findings-first code review profile
+- `generate`: code generation profile with code-only output
+- `explain`: concise explanation profile
+- `test`: automated test generation profile
 
-with DeepSeekClient() as client:
-    response = client.chat("Write a binary search function in Python.")
-    print(response.content)
-```
+## Web Layer
 
-### 2. Streaming
+The browser interface lives under `src/web/` and adds:
 
-```python
-with DeepSeekClient() as client:
-    for chunk in client.chat_stream("Explain async/await in Python."):
-        if chunk.delta_content:
-            print(chunk.delta_content, end="")
-```
-
-### 3. Async
-
-```python
-from src.api_client import AsyncDeepSeekClient
-
-async with AsyncDeepSeekClient() as client:
-    response = await client.chat("What is a context manager?")
-    print(response.content)
-```
-
-### 4. CLI
-
-```bash
-deepseek generate "REST API with Flask" -l python -o api.py
-deepseek test api.py -f pytest -o test_api.py
-```
-
-### 5. Web Chat
-
-```bash
-streamlit run examples/web-chat/app.py
-```
-
-### 6. VS Code + Cline
-
-Copy `examples/vscode-cline/.vscode/settings.json` to your project and install the Cline extension. See `examples/vscode-cline/README.md` for details.
-
-### 7. GitHub Actions
-
-Add `DEEPSEEK_API_KEY` as a repository secret, then copy workflow files from `examples/github-actions/` or `.github/workflows/` into your repo.
+- `serve_react_app()` for the local HTTP server
+- `WebAgentService` for stateless start/resume APIs that reuse the shared agent runtime
+- `RepositoryManager` for opening local repositories or cloning GitHub repositories into a managed root
+- static React assets under `src/web/static/`
 
 ## Configuration
 
-Configuration is loaded with this priority: **environment variables > `~/.deepseek/config.yaml` > defaults**.
+Configuration priority is:
 
-```bash
-# Environment variables
-export DEEPSEEK_API_KEY="sk-..."
-export DEEPSEEK_MODEL="deepseek-chat"
-export DEEPSEEK_API_BASE="https://api.deepseek.com"
-export MAX_TOKENS=4096
-export TEMPERATURE=0.7
+1. Environment variables
+2. `~/.deepseek/config.yaml`
+3. Defaults
+
+Example config:
+
+```yaml
+api_key: ""
+api_base: "https://api.deepseek.com"
+model: "deepseek-chat"
+temperature: 0.7
+max_tokens: 4096
+log_level: "INFO"
+agent:
+  default_mode: agent
+  approval_mode: balanced
+  workspace_root: ""
+  enabled_tools:
+    - list_files
+    - read_file
+    - search_text
+    - run_shell
+    - apply_patch
+    - git_inspect
+  progress_updates: true
+  default_profile: agent
+  explore_first: true
 ```
 
-Or use the CLI:
+Set nested keys with dotted paths:
 
 ```bash
-deepseek config --init             # Create default config file
-deepseek config --show             # View current config
-deepseek config --set model=deepseek-coder temperature=0.3
+deepseek config --set agent.approval_mode=ask agent.enabled_tools=read_file,search_text
 ```
+
+## Approval Model
+
+Balanced autonomy is the default:
+
+- Auto-allowed: repo inspection, text search, safe git inspection, and common verification commands
+- Requires approval: installs, networked commands, destructive shell commands, mutating git actions, and work outside the workspace root
+- Ask mode: confirm all mutating actions
+- Autonomous mode: auto-approve most local work but still confirm destructive or networked actions
 
 ## Development
 
 ```bash
-# Install dev dependencies
 pip install -e ".[dev]"
-
-# Run tests
-pytest tests/ -v
-
-# Lint
-black --check .
-ruff check .
-mypy src/
-
-# Check shell scripts
-shellcheck scripts/*.sh
+python -m pytest tests -v
+python -m compileall src tests
 ```
 
-## Troubleshooting
+## Repository Layout
 
-| Problem | Solution |
-|---------|----------|
-| `DEEPSEEK_API_KEY not found` | Run `scripts/configure-keys.sh` or `export DEEPSEEK_API_KEY=sk-...` |
-| `ModuleNotFoundError` | Activate venv: `source .venv/bin/activate` |
-| `Connection timeout` | Check network; the API base URL defaults to `https://api.deepseek.com` |
-| CRLF line endings | Run `git config core.autocrlf input` and re-clone |
-| Permission denied on scripts | Run `chmod +x scripts/*.sh` |
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
-## License
-
-MIT License. See [LICENSE](LICENSE) for details.
+```text
+src/
+  agent/        Shared runtime, profiles, tools, and approval policy
+  api_client/   DeepSeek API client and models
+  cli_tools/    CLI entrypoint and command adapters
+  gui/          Desktop GUI backed by the shared agent runtime
+  utils/        Config, formatting, and token helpers
+  web/          React web server, repo connector, and static UI assets
+examples/
+  web-chat/     Legacy Streamlit UI backed by the shared agent runtime
+tests/
+  unit/         Unit coverage for the runtime, config, CLI, models, and web service
+```

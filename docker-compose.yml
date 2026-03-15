@@ -1,17 +1,17 @@
 version: "3.8"
 
 services:
-  web-chat:
+  web:
     build:
       context: .
       dockerfile: Dockerfile.web
     ports:
-      - "8501:8501"
+      - "8000:8000"
     environment:
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
     volumes:
-      - ./examples/web-chat:/app/examples/web-chat
-    command: streamlit run examples/web-chat/app.py --server.address 0.0.0.0
+      - ./:/app
+    command: deepseek web --host 0.0.0.0 --port 8000
 
   cli:
     build:

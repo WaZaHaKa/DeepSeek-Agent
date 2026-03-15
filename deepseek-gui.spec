@@ -1,13 +1,20 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for the DeepSeek GUI executable."""
+"""PyInstaller spec for the DeepSeek Agent GUI (pywebview + HTML/CSS/JS)."""
+
+import os
 
 block_cipher = None
+
+frontend_src = os.path.join('src', 'gui', 'frontend')
 
 a = Analysis(
     ['src/gui/app.py'],
     pathex=['.'],
     binaries=[],
-    datas=[],
+    datas=[
+        # Bundle the entire frontend directory (HTML, CSS, JS, vendor libs)
+        (frontend_src, os.path.join('frontend')),
+    ],
     hiddenimports=[
         # httpx and its transport layer
         'httpx',
@@ -36,8 +43,34 @@ a = Analysis(
         # Encoding support
         'encodings',
         'encodings.idna',
+        # pywebview and rendering backends
+        'webview',
+        'webview.platforms',
+        'webview.platforms.edgechromium',
+        'webview.platforms.winforms',
+        'webview.platforms.cef',
+        'clr',
+        'clr_loader',
+        'pythonnet',
+        'System',
+        'System.Windows.Forms',
+        'System.Drawing',
+        'System.Threading',
+        # bottle (used internally by pywebview for js_api)
+        'bottle',
+        # proxy / socket
+        'proxy',
+        'socket',
+        'http.server',
+        'socketserver',
         # Project modules
         'src',
+        'src.agent',
+        'src.agent.runtime',
+        'src.agent.types',
+        'src.agent.tools',
+        'src.agent.approval',
+        'src.agent.profiles',
         'src.api_client',
         'src.api_client.client',
         'src.api_client.async_client',
@@ -59,6 +92,7 @@ a = Analysis(
         'black',
         'ruff',
         'mypy',
+        'tkinter',
     ],
     noarchive=False,
 )
@@ -71,7 +105,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     a.zipfiles,
-    name='deepseek-gui',
+    name='deepseek-agent',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

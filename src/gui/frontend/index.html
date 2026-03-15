@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DeepSeek Agent</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="vendor/github-dark.min.css">
+    <script src="vendor/marked.min.js"></script>
+    <script src="vendor/highlight.min.js"></script>
+</head>
+<body>
+    <!-- Settings Overlay -->
+    <div id="settings-overlay" class="settings-overlay hidden">
+        <div class="settings-panel">
+            <div class="settings-header">
+                <h2>Settings</h2>
+                <button id="settings-close" class="icon-btn" title="Close">
+                    <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="settings-body">
+                <label for="setting-provider">Provider</label>
+                <select id="setting-provider">
+                    <option value="deepseek">DeepSeek API</option>
+                    <option value="ollama">Ollama (local)</option>
+                    <option value="custom">Custom OpenAI-compatible</option>
+                </select>
+
+                <label for="setting-api-key">API Key <small id="api-key-hint" style="color:var(--text-tertiary)"></small></label>
+                <input type="password" id="setting-api-key" placeholder="sk-...">
+
+                <label for="setting-api-base">API Base URL</label>
+                <input type="text" id="setting-api-base" placeholder="https://api.deepseek.com">
+
+                <label for="setting-model">Model</label>
+                <select id="setting-model">
+                    <optgroup label="DeepSeek">
+                        <option value="deepseek-chat">deepseek-chat</option>
+                        <option value="deepseek-coder">deepseek-coder</option>
+                        <option value="deepseek-reasoner">deepseek-reasoner</option>
+                    </optgroup>
+                    <optgroup label="Ollama Models">
+                        <option value="deepseek-r1:latest">deepseek-r1:latest</option>
+                        <option value="deepseek-coder-v2:latest">deepseek-coder-v2:latest</option>
+                        <option value="codellama:latest">codellama:latest</option>
+                        <option value="llama3:latest">llama3:latest</option>
+                        <option value="mistral:latest">mistral:latest</option>
+                        <option value="qwen2.5-coder:latest">qwen2.5-coder:latest</option>
+                    </optgroup>
+                </select>
+                <input type="text" id="setting-model-custom" placeholder="Or type a custom model name..." style="margin-top:4px">
+
+                <label for="setting-temperature">Temperature: <span id="temp-value">0.7</span></label>
+                <input type="range" id="setting-temperature" min="0" max="2" step="0.1" value="0.7">
+
+                <label for="setting-max-tokens">Max Tokens</label>
+                <input type="number" id="setting-max-tokens" min="256" max="32768" step="256" value="4096">
+
+                <label for="setting-workspace">Workspace Root</label>
+                <input type="text" id="setting-workspace" placeholder="(optional) e.g. /home/user/project">
+
+                <label for="setting-approval">Approval Mode</label>
+                <select id="setting-approval">
+                    <option value="balanced">balanced</option>
+                    <option value="ask">ask (confirm all)</option>
+                    <option value="autonomous">autonomous</option>
+                </select>
+
+                <label for="setting-system-prompt">System Prompt Override</label>
+                <textarea id="setting-system-prompt" rows="4" placeholder="Additional instructions for the agent..."></textarea>
+            </div>
+            <div class="settings-footer">
+                <button id="settings-cancel" class="btn btn-secondary">Cancel</button>
+                <button id="settings-save" class="btn btn-primary">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Approval Overlay -->
+    <div id="approval-overlay" class="approval-overlay hidden">
+        <div class="approval-panel">
+            <h3>Approval Required</h3>
+            <div id="approval-details" class="approval-details"></div>
+            <div class="approval-buttons">
+                <button id="approval-deny" class="btn btn-secondary">Deny</button>
+                <button id="approval-allow" class="btn btn-primary">Allow</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Layout -->
+    <div class="app-container">
+        <!-- Top Bar -->
+        <header class="top-bar">
+            <div class="top-bar-left">
+                <button id="btn-new-chat" class="icon-btn" title="New Chat">
+                    <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <h1 class="app-title"><span class="accent">DeepSeek</span> Agent</h1>
+                <select id="profile-select" class="profile-select" title="Agent Profile">
+                    <option value="agent">agent</option>
+                    <option value="generate">generate</option>
+                    <option value="explain">explain</option>
+                    <option value="review">review</option>
+                    <option value="test">test</option>
+                </select>
+            </div>
+            <div class="top-bar-right">
+                <button id="btn-export" class="icon-btn" title="Export Chat">
+                    <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                </button>
+                <button id="btn-settings" class="icon-btn" title="Settings">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Messages Area -->
+        <main id="messages" class="messages-container">
+            <div id="welcome" class="welcome">
+                <div class="welcome-icon">DS</div>
+                <h2>DeepSeek Agent</h2>
+                <p>Your AI coding assistant with tool access. Ask me to write code, explain files, review changes, or run commands.</p>
+                <div class="welcome-hints">
+                    <span class="welcome-hint" data-hint="Write a Python function to parse CSV files">Write code</span>
+                    <span class="welcome-hint" data-hint="Explain how the API client handles retries">Explain code</span>
+                    <span class="welcome-hint" data-hint="Review the latest changes for bugs">Review code</span>
+                    <span class="welcome-hint" data-hint="Generate unit tests for the config module">Write tests</span>
+                </div>
+            </div>
+        </main>
+
+        <!-- Input Area -->
+        <footer class="input-area">
+            <div class="input-wrapper">
+                <textarea id="user-input"
+                          placeholder="Send a message..."
+                          rows="1"
+                          autofocus></textarea>
+                <button id="btn-send" class="send-btn" title="Send (Enter)">
+                    <svg viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+                <button id="btn-stop" class="stop-btn hidden" title="Stop">
+                    <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
+                </button>
+            </div>
+        </footer>
+
+        <!-- Status Bar -->
+        <div class="status-bar">
+            <div class="status-left">
+                <span><span id="status-dot" class="status-dot"></span><span id="status-state">Ready</span></span>
+                <span id="status-model">deepseek-chat</span>
+            </div>
+            <span id="status-tokens">0 tokens</span>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

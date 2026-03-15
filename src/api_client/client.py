@@ -52,10 +52,11 @@ class DeepSeekClient:
         timeout: float = _DEFAULT_TIMEOUT,
         max_retries: int = _MAX_RETRIES,
     ) -> None:
-        self.api_key = api_key or os.environ.get("DEEPSEEK_API_KEY", "")
-        if not self.api_key:
-            raise AuthenticationError("No API key provided. Set DEEPSEEK_API_KEY or pass api_key=.")
         self.base_url = (base_url or os.environ.get("DEEPSEEK_API_BASE", _DEFAULT_BASE_URL)).rstrip("/")
+        # Allow empty API key for local providers (Ollama, LM Studio, etc.)
+        self.api_key = api_key or os.environ.get("DEEPSEEK_API_KEY", "")
+        if not self.api_key and "localhost" not in self.base_url and "127.0.0.1" not in self.base_url:
+            raise AuthenticationError("No API key provided. Set DEEPSEEK_API_KEY or pass api_key=.")
         self.timeout = timeout
         self.max_retries = max_retries
         self._client = httpx.Client(

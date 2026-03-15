@@ -26,6 +26,16 @@ class ChatMessage:
             d["tool_calls"] = self.tool_calls
         return d
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ChatMessage:
+        return cls(
+            role=data.get("role", "assistant"),
+            content=data.get("content") or "",
+            name=data.get("name"),
+            tool_call_id=data.get("tool_call_id"),
+            tool_calls=data.get("tool_calls"),
+        )
+
 
 @dataclass
 class FunctionDefinition:
@@ -134,7 +144,7 @@ class Choice:
             index=data.get("index", 0),
             message=ChatMessage(
                 role=msg.get("role", "assistant"),
-                content=msg.get("content", ""),
+                content=msg.get("content") or "",
                 tool_calls=msg.get("tool_calls"),
             ),
             finish_reason=data.get("finish_reason"),
@@ -169,3 +179,5 @@ class ChatCompletionResponse:
         if self.choices:
             return self.choices[0].message.content
         return ""
+
+
