@@ -1,0 +1,1 @@
+"""DeepSeek GUI desktop application."""
